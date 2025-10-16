@@ -316,26 +316,33 @@ class AgroVisionAPITester:
 
     def run_all_tests(self):
         """Run all backend tests"""
-        print("🚀 Starting AgroVision AI Backend Tests")
+        print("🚀 Starting AgroVision AI Backend Tests with Authentication")
         print(f"🌐 Testing against: {self.base_url}")
-        print("=" * 60)
+        print("=" * 70)
         
         # Test basic connectivity
         if not self.test_root_endpoint():
             print("❌ Root endpoint failed - stopping tests")
             return False
         
-        # Test main functionality
-        analyze_success, analysis_data = self.test_analyze_crop_endpoint()
+        print("\n🔐 Testing Authentication Endpoints...")
+        # Test auth endpoints
+        self.test_auth_session_invalid()
+        self.test_auth_me_unauthenticated()
+        self.test_logout_endpoint()
         
-        # Test history endpoint
-        self.test_analysis_history_endpoint()
+        print("\n🌾 Testing Crop Analysis...")
+        # Test guest crop analysis (should work without auth)
+        self.test_guest_crop_analysis()
+        
+        # Test authenticated analysis history (should require auth)
+        self.test_analysis_history_unauthenticated()
         
         # Test error handling
         self.test_invalid_file_handling()
         
         # Print summary
-        print("\n" + "=" * 60)
+        print("\n" + "=" * 70)
         print(f"📊 Test Summary: {self.tests_passed}/{self.tests_run} tests passed")
         
         if self.tests_passed == self.tests_run:
