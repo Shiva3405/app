@@ -103,6 +103,9 @@ Please structure your response clearly with these exact section headers.""",
         # Get AI analysis
         response = await chat.send_message(user_message)
         
+        # Log the raw response for debugging
+        logger.info(f"Raw AI Response: {response}")
+        
         # Parse response into structured data
         analysis_text = response
         
