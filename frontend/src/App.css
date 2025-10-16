@@ -12,10 +12,110 @@
   font-family: 'Inter', sans-serif;
 }
 
+/* Header */
+.app-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(34, 197, 94, 0.1);
+  padding: 1rem 0;
+}
+
+.header-content {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: #166534;
+  font-weight: 700;
+  font-size: 1.5rem;
+  font-family: 'Playfair Display', serif;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.login-button {
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: white;
+  font-weight: 600;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition: all 0.3s ease;
+}
+
+.login-button:hover {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 16px rgba(34, 197, 94, 0.3);
+}
+
+.profile-button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  transition: background 0.2s ease;
+}
+
+.profile-button:hover {
+  background: #f0fdf4;
+}
+
+.avatar-small {
+  width: 32px;
+  height: 32px;
+}
+
+.user-name {
+  font-weight: 600;
+  color: #166534;
+}
+
+.profile-dropdown {
+  min-width: 200px;
+}
+
+.profile-info {
+  padding: 0.5rem 0;
+}
+
+.profile-name {
+  font-weight: 600;
+  color: #166534;
+  margin-bottom: 0.25rem;
+}
+
+.profile-email {
+  font-size: 0.875rem;
+  color: #6b7280;
+}
+
 /* Hero Section */
 .hero-section {
   position: relative;
   height: 65vh;
+  margin-top: 80px;
   background-image: url('https://images.unsplash.com/photo-1581092335878-2d9ff86ca2bf?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2Mzl8MHwxfHNlYXJjaHwxfHxhZ3JpY3VsdHVyZSUyMHRlY2hub2xvZ3l8ZW58MHx8fHwxNzYwNTg5NzA4fDA&ixlib=rb-4.1.0&q=85');
   background-size: cover;
   background-position: center;
@@ -72,6 +172,17 @@
   margin-top: 1rem;
   font-size: clamp(0.9rem, 1.5vw, 1.1rem) !important;
   opacity: 0.9 !important;
+}
+
+/* Loading */
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 1rem;
+  color: #22c55e;
 }
 
 /* Main Container */
@@ -302,6 +413,57 @@
   background: #f9fafb;
 }
 
+/* History Dialog */
+.history-dialog {
+  max-width: 600px;
+}
+
+.history-list {
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 1rem 0;
+}
+
+.no-history {
+  text-align: center;
+  color: #6b7280;
+  padding: 2rem;
+}
+
+.history-item {
+  margin-bottom: 1rem;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.history-item:hover {
+  transform: translateX(4px);
+}
+
+.history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.history-header h4 {
+  font-weight: 600;
+  color: #166534;
+  margin: 0;
+}
+
+.history-date {
+  font-size: 0.875rem;
+  color: #6b7280;
+}
+
+.history-disease {
+  font-size: 0.9rem;
+  color: #4b5563;
+  margin: 0;
+}
+
 /* Animations */
 @keyframes fadeInUp {
   from {
@@ -336,8 +498,25 @@
 
 /* Responsive */
 @media (max-width: 768px) {
+  .app-header {
+    padding: 0.75rem 0;
+  }
+
+  .header-content {
+    padding: 0 1rem;
+  }
+
+  .logo span {
+    font-size: 1.25rem;
+  }
+
+  .user-name {
+    display: none;
+  }
+
   .hero-section {
     height: 50vh;
+    margin-top: 70px;
   }
 
   .main-container {

@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, UploadFile, File, HTTPException
+from fastapi import FastAPI, APIRouter, UploadFile, File, HTTPException, Request, Response, Cookie
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -8,9 +8,10 @@ from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import base64
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+import httpx
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -27,10 +28,28 @@ app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
 # Define Models
+class User(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    
+    id: str = Field(alias="_id")
+    email: str
+    name: str
+    picture: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class UserSession(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    user_id: str
+    session_token: str
+    expires_at: datetime
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 class CropAnalysis(BaseModel):
     model_config = ConfigDict(extra="ignore")
     
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: Optional[str] = None
     image_base64: Optional[str] = None
     crop_type: Optional[str] = None
     disease_detected: Optional[str] = None
@@ -52,13 +71,147 @@ class CropAnalysisResponse(BaseModel):
     cultivation_guide: Optional[str] = None
     timestamp: datetime
 
+class SessionRequest(BaseModel):
+    session_id: str
+
+class SessionResponse(BaseModel):
+    id: str
+    email: str
+    name: str
+    picture: Optional[str]
+    session_token: str
+
+# Helper function to get current user
+async def get_current_user(request: Request) -> Optional[User]:
+    # Check cookie first
+    session_token = request.cookies.get("session_token")
+    
+    # Fallback to Authorization header
+    if not session_token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            session_token = auth_header.replace("Bearer ", "")
+    
+    if not session_token:
+        return None
+    
+    # Find session
+    session = await db.user_sessions.find_one({
+        "session_token": session_token,
+        "expires_at": {"$gt": datetime.now(timezone.utc)}
+    })
+    
+    if not session:
+        return None
+    
+    # Find user
+    user_doc = await db.users.find_one({"_id": session["user_id"]})
+    if not user_doc:
+        return None
+    
+    # Map _id to id for Pydantic
+    user_doc["id"] = user_doc.pop("_id")
+    return User(**user_doc)
+
 @api_router.get("/")
 async def root():
     return {"message": "AgroVision AI - Smart Agriculture Assistant"}
 
-@api_router.post("/analyze-crop", response_model=CropAnalysisResponse)
-async def analyze_crop(file: UploadFile = File(...)):
+# Auth endpoints
+@api_router.post("/auth/session")
+async def create_session(session_req: SessionRequest, response: Response):
     try:
+        # Call Emergent auth service to validate session_id
+        async with httpx.AsyncClient() as client:
+            auth_response = await client.get(
+                "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+                headers={"X-Session-ID": session_req.session_id},
+                timeout=10.0
+            )
+            
+            if auth_response.status_code != 200:
+                raise HTTPException(status_code=401, detail="Invalid session ID")
+            
+            user_data = auth_response.json()
+        
+        # Check if user exists
+        existing_user = await db.users.find_one({"_id": user_data["id"]})
+        
+        if not existing_user:
+            # Create new user
+            user_doc = {
+                "_id": user_data["id"],
+                "email": user_data["email"],
+                "name": user_data["name"],
+                "picture": user_data.get("picture"),
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }
+            await db.users.insert_one(user_doc)
+        
+        # Create session
+        session_token = user_data["session_token"]
+        expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+        
+        session_doc = {
+            "user_id": user_data["id"],
+            "session_token": session_token,
+            "expires_at": expires_at.isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.user_sessions.insert_one(session_doc)
+        
+        # Set httpOnly cookie
+        response.set_cookie(
+            key="session_token",
+            value=session_token,
+            httponly=True,
+            secure=True,
+            samesite="none",
+            max_age=7*24*60*60,
+            path="/"
+        )
+        
+        return SessionResponse(
+            id=user_data["id"],
+            email=user_data["email"],
+            name=user_data["name"],
+            picture=user_data.get("picture"),
+            session_token=session_token
+        )
+        
+    except httpx.RequestError as e:
+        logger.error(f"Auth service error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Authentication service unavailable")
+    except Exception as e:
+        logger.error(f"Session creation error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/auth/me")
+async def get_current_user_info(request: Request):
+    user = await get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return user
+
+@api_router.post("/auth/logout")
+async def logout(request: Request, response: Response):
+    session_token = request.cookies.get("session_token")
+    
+    if session_token:
+        # Delete session from database
+        await db.user_sessions.delete_one({"session_token": session_token})
+    
+    # Clear cookie
+    response.delete_cookie(key="session_token", path="/")
+    return {"message": "Logged out successfully"}
+
+@api_router.post("/analyze-crop", response_model=CropAnalysisResponse)
+async def analyze_crop(request: Request, file: UploadFile = File(...)):
+    try:
+        # Get current user (optional - allow guest analysis)
+        user = await get_current_user(request)
+        user_id = user.id if user else None
+        
         # Read and encode image
         contents = await file.read()
         image_base64 = base64.b64encode(contents).decode('utf-8')
@@ -119,6 +272,7 @@ Please structure your response clearly with these exact section headers.""",
         
         # Create analysis object
         analysis = CropAnalysis(
+            user_id=user_id,
             image_base64=image_base64[:500],  # Store truncated version
             crop_type=crop_type,
             disease_detected=disease_detected,
@@ -150,10 +304,15 @@ Please structure your response clearly with these exact section headers.""",
         raise HTTPException(status_code=500, detail=f"Failed to analyze crop: {str(e)}")
 
 @api_router.get("/analysis-history", response_model=List[CropAnalysisResponse])
-async def get_analysis_history(limit: int = 10):
+async def get_analysis_history(request: Request, limit: int = 10):
     try:
+        # Require authentication for history
+        user = await get_current_user(request)
+        if not user:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        
         analyses = await db.crop_analyses.find(
-            {}, 
+            {"user_id": user.id}, 
             {"_id": 0, "image_base64": 0}
         ).sort("timestamp", -1).limit(limit).to_list(limit)
         
@@ -163,6 +322,8 @@ async def get_analysis_history(limit: int = 10):
                 analysis['timestamp'] = datetime.fromisoformat(analysis['timestamp'])
         
         return analyses
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error fetching analysis history: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to fetch history: {str(e)}")
