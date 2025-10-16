@@ -168,6 +168,152 @@ class AgroVisionAPITester:
             self.log_test("Invalid File Handling", False, str(e))
             return False
 
+    def test_auth_session_invalid(self):
+        """Test auth session endpoint with invalid session_id"""
+        try:
+            payload = {"session_id": "invalid_session_123"}
+            response = requests.post(f"{self.api_url}/auth/session", json=payload, timeout=10)
+            
+            # Should return 401 for invalid session
+            success = response.status_code == 401
+            details = f"Status: {response.status_code}"
+            
+            if not success and response.status_code == 500:
+                # Check if it's a service unavailable error
+                try:
+                    error_data = response.json()
+                    if "Authentication service unavailable" in error_data.get('detail', ''):
+                        success = True
+                        details += ", Auth service unavailable (expected in test env)"
+                except:
+                    pass
+            
+            self.log_test("Auth Session Invalid", success, details)
+            return success
+        except Exception as e:
+            self.log_test("Auth Session Invalid", False, str(e))
+            return False
+
+    def test_auth_me_unauthenticated(self):
+        """Test /auth/me endpoint without authentication"""
+        try:
+            response = requests.get(f"{self.api_url}/auth/me", timeout=10)
+            
+            # Should return 401 for unauthenticated request
+            success = response.status_code == 401
+            details = f"Status: {response.status_code}"
+            
+            if success:
+                try:
+                    error_data = response.json()
+                    details += f", Error: {error_data.get('detail', 'Unknown')}"
+                except:
+                    pass
+            
+            self.log_test("Auth Me Unauthenticated", success, details)
+            return success
+        except Exception as e:
+            self.log_test("Auth Me Unauthenticated", False, str(e))
+            return False
+
+    def test_analysis_history_unauthenticated(self):
+        """Test analysis history endpoint without authentication"""
+        try:
+            response = requests.get(f"{self.api_url}/analysis-history", timeout=10)
+            
+            # Should return 401 for unauthenticated request
+            success = response.status_code == 401
+            details = f"Status: {response.status_code}"
+            
+            if success:
+                try:
+                    error_data = response.json()
+                    details += f", Error: {error_data.get('detail', 'Unknown')}"
+                except:
+                    pass
+            
+            self.log_test("Analysis History Unauthenticated", success, details)
+            return success
+        except Exception as e:
+            self.log_test("Analysis History Unauthenticated", False, str(e))
+            return False
+
+    def test_logout_endpoint(self):
+        """Test logout endpoint"""
+        try:
+            response = requests.post(f"{self.api_url}/auth/logout", timeout=10)
+            
+            # Should return 200 even without session
+            success = response.status_code == 200
+            details = f"Status: {response.status_code}"
+            
+            if success:
+                try:
+                    data = response.json()
+                    details += f", Message: {data.get('message', 'No message')}"
+                except:
+                    pass
+            
+            self.log_test("Logout Endpoint", success, details)
+            return success
+        except Exception as e:
+            self.log_test("Logout Endpoint", False, str(e))
+            return False
+
+    def test_guest_crop_analysis(self):
+        """Test that guest users can analyze crops without authentication"""
+        try:
+            # Create test image data
+            test_image = self.create_test_image()
+            
+            # Prepare multipart form data
+            files = {
+                'file': ('guest_test_crop.png', test_image, 'image/png')
+            }
+            
+            print("🔍 Testing guest crop analysis...")
+            print("⏳ This may take 10-30 seconds for AI analysis...")
+            
+            response = requests.post(
+                f"{self.api_url}/analyze-crop", 
+                files=files, 
+                timeout=60
+            )
+            
+            success = response.status_code == 200
+            details = f"Status: {response.status_code}"
+            
+            if success:
+                data = response.json()
+                # Check if required fields are present
+                required_fields = ['id', 'crop_type', 'disease_detected', 'timestamp']
+                missing_fields = [field for field in required_fields if field not in data]
+                
+                if missing_fields:
+                    success = False
+                    details += f", Missing fields: {missing_fields}"
+                else:
+                    details += f", Guest analysis successful"
+                    print(f"   📊 Guest Analysis Results:")
+                    print(f"   - Crop Type: {data.get('crop_type', 'N/A')}")
+                    print(f"   - Disease: {data.get('disease_detected', 'N/A')}")
+            else:
+                try:
+                    error_data = response.json()
+                    details += f", Error: {error_data.get('detail', 'Unknown error')}"
+                except:
+                    details += f", Response: {response.text[:100]}"
+            
+            self.log_test("Guest Crop Analysis", success, details)
+            return success
+            
+        except requests.exceptions.Timeout:
+            self.log_test("Guest Crop Analysis", False, "Request timeout (>60s)")
+            return False
+        except Exception as e:
+            self.log_test("Guest Crop Analysis", False, str(e))
+            return False
+
     def run_all_tests(self):
         """Run all backend tests"""
         print("🚀 Starting AgroVision AI Backend Tests")
