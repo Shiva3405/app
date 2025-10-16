@@ -4,6 +4,7 @@ import os
 import base64
 from datetime import datetime
 from pathlib import Path
+import json
 
 class AgroVisionAPITester:
     def __init__(self, base_url="https://leafscan-24.preview.emergentagent.com"):
@@ -12,6 +13,8 @@ class AgroVisionAPITester:
         self.tests_run = 0
         self.tests_passed = 0
         self.test_results = []
+        self.session_token = None
+        self.test_user_id = None
 
     def log_test(self, name, success, details=""):
         """Log test result"""
