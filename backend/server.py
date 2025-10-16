@@ -173,21 +173,37 @@ def extract_section(text: str, section_name: str) -> str:
         lines = text.split('\n')
         content = []
         capturing = False
+        section_headers = ['CROP TYPE', 'DISEASE DETECTED', 'DISEASE DESCRIPTION', 
+                          'PESTICIDE RECOMMENDATION', 'FERTILIZER RECOMMENDATION', 'CULTIVATION GUIDE']
         
         for line in lines:
-            if section_name in line.upper():
+            # Clean line and check if it contains the section header
+            clean_line = line.strip().replace('*', '').replace(':', '').upper()
+            
+            # Check if this line is the target section header
+            if section_name.upper() in clean_line and any(char.isdigit() or '**' in line or ':' in line for char in line[:5]):
                 capturing = True
+                # If the content is on the same line after the header, capture it
+                if ':' in line:
+                    after_colon = line.split(':', 1)[1].strip()
+                    if after_colon:
+                        content.append(after_colon)
                 continue
-            elif capturing and any(header in line.upper() for header in 
-                ['CROP TYPE', 'DISEASE DETECTED', 'DISEASE DESCRIPTION', 
-                 'PESTICIDE RECOMMENDATION', 'FERTILIZER RECOMMENDATION', 'CULTIVATION GUIDE']):
+            
+            # Check if we hit another section header
+            elif capturing and any(header in clean_line for header in section_headers if header != section_name.upper()):
                 break
-            elif capturing:
-                content.append(line)
+            
+            # Capture content lines
+            elif capturing and line.strip():
+                content.append(line.strip())
         
         result = '\n'.join(content).strip()
+        # Remove leading dashes or bullets
+        result = result.replace('- **', '').replace('**', '').replace('- ', '')
         return result if result else "Information not available"
-    except:
+    except Exception as e:
+        logger.error(f"Error extracting section {section_name}: {str(e)}")
         return "Information not available"
 
 # Include the router in the main app
